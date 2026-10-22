@@ -18,7 +18,7 @@ export const verificationMail = {
     const { error } = await resend.emails.send({
       from: MAIL_FROM,
       to: email,
-      subject: 'Complete your OwnChapter registration',
+      subject: 'Complete your OwlChapter registration',
       text: `If you requested an account, open this link within 30 minutes and confirm:\n${url}\n\nIf you already have an account, sign in with your existing password. This link cannot change it. If you did not request this email, ignore it.`,
     });
     if (error) throw new Error(`Resend delivery failed: ${error.message}`);
