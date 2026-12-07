@@ -2,7 +2,8 @@ import Cart from '../models/Cart.js';
 import type { IOrder } from '../models/Order.js';
 
 /** Call only after server-verified payment and successful fulfilment. */
-export async function removePurchasedCartItems(order: Pick<IOrder, 'user' | 'items'>): Promise<void> {
+export async function removePurchasedCartItems(order: Pick<IOrder, 'user' | 'items'> & Partial<Pick<IOrder, 'purchaseType'>>): Promise<void> {
+  if (order.purchaseType === 'guest' || !order.user) return;
   const purchased = order.items.filter(item => item.cartItemId).map(item => ({
     _id: item.cartItemId, book: item.book, quantity: item.quantity,
   }));

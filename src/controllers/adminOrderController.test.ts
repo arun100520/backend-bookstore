@@ -47,7 +47,7 @@ test('admin order details validate IDs, select receipt fields and handle missing
   let stored: unknown = { _id: id, user: 'another-user', status: 'paid' };
   t.mock.method(Order, 'findById', (value: unknown) => {
     assert.equal(value, id);
-    return { select: (fields: string) => { assert.equal(fields, '_id user orderNumber items amountInPaise currency status cashfreeOrderId createdAt updatedAt'); return { lean: async () => stored }; } };
+    return { select: (fields: string) => { assert.equal(fields, '_id user purchaseType orderNumber items amountInPaise currency status cashfreeOrderId createdAt updatedAt'); return { lean: async () => stored }; } };
   });
   assert.equal((await request('/bad')).status, 400);
   assert.deepEqual((await request(`/${id}`)).body, { data: stored });

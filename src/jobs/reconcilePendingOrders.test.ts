@@ -8,6 +8,7 @@ import Cart from '../models/Cart.js';
 import Entitlement from '../models/Entitlement.js';
 import * as projection from '../services/orderProjection.js';
 import { computeOrderStatus } from '../services/orderProjection.js';
+import * as fulfilment from '../services/orderFulfilment.js';
 import { reconciliationConfig, reconciliationEventType, reconcilePendingOrders } from './reconcilePendingOrders.js';
 
 const order = { cashfreeOrderId: 'merchant_1', amountInPaise: 1051, currency: 'INR' };
@@ -21,6 +22,7 @@ test('reconciliation removes the checkout snapshot only after verified payment a
   t.mock.method(PaymentEvent, 'find', () => ({ cursor: async function* () { yield event; } }));
   t.mock.method(Order, 'find', () => ({ sort: () => ({ cursor: async function* () {} }) }));
   t.mock.method(Order, 'findOne', async () => paidOrder);
+  t.mock.method(fulfilment, 'repairGuestFulfilment', async () => ({ repaired: 0, failed: 0 }));
   let status: 'created' | 'failed' | 'paid' = 'created';
   t.mock.method(projection, 'reduceOrderStatus', async () => status);
   const grant = t.mock.method(Entitlement, 'updateOne', async () => ({}));
@@ -80,6 +82,7 @@ test('validates interval settings and supports explicitly disabling the schedule
 test('selects old unresolved orders including failed attempts and continues after provider errors', async t => {
   const now = new Date('2026-09-28T12:00:00Z');
   t.mock.method(PaymentEvent, 'find', () => ({ cursor: async function* () {} }));
+  t.mock.method(fulfilment, 'repairGuestFulfilment', async () => ({ repaired: 0, failed: 0 }));
   t.mock.method(Order, 'find', (filter: unknown) => {
     assert.deepEqual(filter, { status: { $in: ['created', 'failed'] }, providerClosed: { $ne: true }, createdAt: { $lte: new Date('2026-09-28T11:45:00Z') },
       cashfreeOrderId: { $type: 'string', $ne: '' } });

@@ -62,9 +62,9 @@ export interface OrderItem {
   priceInPaise: number;
 }
 
-export interface Order {
+export type PurchaseType = 'account' | 'guest';
+interface OrderBase {
   _id: string;
-  userId: string;
   orderNumber: string;
   items: OrderItem[];
   amountInPaise: number;
@@ -74,6 +74,13 @@ export interface Order {
   createdAt: Date;
   updatedAt: Date;
 }
+
+// Public domain projection only. Encrypted contacts, lookup digests and tokens are server-internal.
+export type Order = OrderBase & (
+  { purchaseType?: 'account'; userId: string } |
+  { purchaseType: 'guest'; userId?: never }
+);
+export type GuestDeliveryStatus = 'not_queued' | 'queued' | 'sending' | 'retry_wait' | 'accepted' | 'delivered' | 'bounced' | 'failed' | 'cancelled';
 
 // ── PaymentEvent ──────────────────────────────────────────────────────────────
 export interface PaymentEvent {

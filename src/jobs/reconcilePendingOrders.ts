@@ -4,10 +4,9 @@ import { z } from 'zod';
 import Order, { type IOrder } from '../models/Order.js';
 import { AppError } from '../middleware/errorHandler.js';
 import PaymentEvent from '../models/PaymentEvent.js';
-import Entitlement from '../models/Entitlement.js';
 import { getOrderStatus } from '../services/cashfreeService.js';
 import { reduceOrderStatus } from '../services/orderProjection.js';
-import { removePurchasedCartItems } from '../services/purchasedCart.js';
+import * as fulfilment from '../services/orderFulfilment.js';
 
 const snapshotSchema = z.object({
   order_id: z.string().min(1),
@@ -31,22 +30,12 @@ function duplicateKey(error: unknown) {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
 }
 
-// Replays durable events even if a prior run crashed after changing status to paid.
+// Replays durable events even if a prior run crashed after changing status to paid/refunded.
 async function completeEvent(event: { _id: unknown; order: unknown; cashfreeOrderId: string }) {
   const order = await Order.findOne({ _id: String(event.order), cashfreeOrderId: event.cashfreeOrderId });
   if (!order) throw new Error('Reconciliation order not found');
   const status = await reduceOrderStatus(String(order._id));
-  if (status === 'paid') {
-    for (const book of new Set(order.items.map(item => String(item.book)))) {
-      const filter = { user: order.user, book };
-      try {
-        await Entitlement.updateOne(filter, { $setOnInsert: { ...filter, order: order._id } }, { upsert: true, runValidators: true });
-      } catch (error) {
-        if (!duplicateKey(error) || !await Entitlement.exists(filter)) throw error;
-      }
-    }
-    await removePurchasedCartItems(order);
-  }
+  await fulfilment.applyOrderFulfilment(order, status);
   await PaymentEvent.updateOne({ _id: String(event._id) }, { $set: { processedAt: new Date() } });
   return status;
 }
@@ -137,6 +126,9 @@ export async function reconcilePendingOrders(options: { now?: Date; minAgeMs?: n
       await reconcileOrder(order);
     } catch (error) { failed(order._id, error); }
   }
+  const guestRepair = await fulfilment.repairGuestFulfilment({ orderId: options.orderId });
+  result.repaired += guestRepair.repaired;
+  result.failed += guestRepair.failed;
   return result;
 }
 

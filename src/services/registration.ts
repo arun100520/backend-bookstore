@@ -1,9 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { Resend } from 'resend';
 import Registration from '../models/Registration.js';
 import User from '../models/User.js';
 import VerificationReceipt from '../models/VerificationReceipt.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { sendTransactionalEmail } from './mailService.js';
 
 export const registrationMessage = 'Check your email to complete registration. If you already have an account, sign in.';
 export const verificationMail = {
@@ -14,14 +14,12 @@ export const verificationMail = {
     const url = new URL('/verify-email', CLIENT_URL);
     url.hash = token;
 
-    const resend = new Resend(RESEND_API_KEY);
-    const { error } = await resend.emails.send({
-      from: MAIL_FROM,
+    const result = await sendTransactionalEmail({
       to: email,
       subject: 'Complete your OwlChapter registration',
       text: `If you requested an account, open this link within 30 minutes and confirm:\n${url}\n\nIf you already have an account, sign in with your existing password. This link cannot change it. If you did not request this email, ignore it.`,
     });
-    if (error) throw new Error(`Resend delivery failed: ${error.message}`);
+    if (result.outcome !== 'accepted') throw new Error(`Resend delivery failed: ${result.category}`);
   },
 };
 export const registration = {

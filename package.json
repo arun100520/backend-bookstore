@@ -24,7 +24,16 @@
     "test:projection": "npm run build && node --test dist/services/orderProjection.test.js",
     "test:projection:db": "npm run build && node dist/scripts/testOrderProjection.js",
     "test:webhooks": "npm run build && node --test dist/controllers/webhookController.test.js dist/controllers/checkoutController.test.js dist/services/orderProjection.test.js dist/services/cashfreeService.test.js dist/services/purchasedCart.test.js",
-    "test:webhooks:db": "npm run build && node dist/scripts/testCashfreeWebhook.js"
+    "test:webhooks:db": "npm run build && node dist/scripts/testCashfreeWebhook.js",
+    "test:guest-data": "npm run build && node --test dist/services/guestCrypto.test.js dist/models/guestData.test.js",
+    "test:guest-data:db": "npm run build && node --test dist/migrations/guestOrders.test.js",
+    "test:guest-checkout": "npm run build && node --test dist/controllers/guestCheckoutController.test.js",
+    "test:guest-fulfilment": "npm run build && node --test dist/services/orderFulfilment.test.js",
+    "test:guest-access": "npm run build && node --test dist/controllers/guestAccessController.test.js",
+    "test:guest-delivery": "npm run build && node --test dist/services/guestDelivery.test.js",
+    "test:admin-guest": "npm run build && node --test dist/controllers/adminGuestOrders.test.js",
+    "guest-schema": "npm run build && node dist/scripts/migrateGuestOrders.js",
+    "guest-cleanup": "npm run build && node dist/scripts/cleanupGuestData.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

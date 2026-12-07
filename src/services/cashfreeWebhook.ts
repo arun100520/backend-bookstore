@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import Order from '../models/Order.js';
-import PaymentEvent from '../models/PaymentEvent.js';
-import Entitlement from '../models/Entitlement.js';
 import { AppError } from '../middleware/errorHandler.js';
+import PaymentEvent from '../models/PaymentEvent.js';
 import { reduceOrderStatus } from './orderProjection.js';
-import { removePurchasedCartItems } from './purchasedCart.js';
+import { applyOrderFulfilment } from './orderFulfilment.js';
 
 const providerId = z.union([z.string().min(1).max(200), z.number().int().nonnegative().safe()])
   .transform(String);
@@ -114,16 +113,5 @@ export async function processCashfreeWebhook(rawPayload: unknown): Promise<void>
   // Always replay downstream work, including on duplicate delivery, to repair a
   // previous crash between inserting the event, projecting status and fulfilment.
   const status = await reduceOrderStatus(String(order._id));
-  if (status !== 'paid') return;
-  for (const bookId of new Set(order.items.map((item) => String(item.book)))) {
-    const entitlementFilter = { user: order.user, book: bookId };
-    try {
-      await Entitlement.updateOne(entitlementFilter, { $setOnInsert: {
-        ...entitlementFilter, order: order._id,
-      } }, { upsert: true, runValidators: true });
-    } catch (error) {
-      if (!duplicateKey(error) || !await Entitlement.exists(entitlementFilter)) throw error;
-    }
-  }
-  await removePurchasedCartItems(order);
+  await applyOrderFulfilment(order, status);
 }

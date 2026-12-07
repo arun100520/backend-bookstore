@@ -15,6 +15,9 @@ import adminTaxonomyRoutes from './routes/adminTaxonomyRoutes.js';
 import catalogRoutes from './routes/catalogRoutes.js';
 import cartRoutes from './routes/cartRoutes.js';
 import checkoutRoutes from './routes/checkoutRoutes.js';
+import guestAccessRoutes from './routes/guestAccessRoutes.js';
+import guestCheckoutRoutes from './routes/guestCheckoutRoutes.js';
+import metricsRoutes from './routes/metricsRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
 import libraryRoutes from './routes/libraryRoutes.js';
 import userRoutes from './routes/userRoutes.js';
@@ -22,12 +25,19 @@ import webhookRoutes from './routes/webhookRoutes.js';
 import PaymentEvent from './models/PaymentEvent.js';
 import Entitlement from './models/Entitlement.js';
 import { reconciliationConfig, startReconciliationJob } from './jobs/reconcilePendingOrders.js';
+import { deliveryWorkerConfig, startDeliveryWorker } from './jobs/processGuestDeliveries.js';
+import { retentionConfig, startGuestRetentionJob } from './jobs/cleanupGuestData.js';
+import AdminAuditLog from './models/AdminAuditLog.js';
+import StoreMetric from './models/StoreMetric.js';
 import { securityHeaders, trustedProxies, validateProductionConfig } from './config/security.js';
 import RateLimit from './models/RateLimit.js';
 import Registration from './models/Registration.js';
 import VerificationReceipt from './models/VerificationReceipt.js';
 import User from './models/User.js';
 import Order from './models/Order.js';
+import { guestCryptoConfig, validateGuestConfig } from './services/guestCrypto.js';
+import { guestModels, inspectGuestMigration } from './migrations/guestOrders.js';
+import mongoose from 'mongoose';
 
 dotenv.config();
 
@@ -47,6 +57,10 @@ app.use(
 app.use(cookieParser());
 // Signature verification needs exact bytes, before the global JSON parser.
 app.use('/api/webhooks', webhookRoutes);
+// Guest routes own a strict 8 KiB parser and sanitized errors, before global JSON.
+app.use('/api/guest-checkout', guestCheckoutRoutes);
+app.use('/api/guest-access', guestAccessRoutes);
+app.use('/api/metrics', metricsRoutes);
 app.use(express.json());
 
 // ── Routes ───────────────────────────────────────────────────────────────────
@@ -73,14 +87,28 @@ app.use(errorHandler);
 // ── Boot ─────────────────────────────────────────────────────────────────────
 async function start() {
   validateProductionConfig();
+  validateGuestConfig();
   reconciliationConfig();
+  deliveryWorkerConfig();
+  retentionConfig();
   await connectDB(); // exits process on failure
-  await Promise.all([PaymentEvent.init(), Entitlement.init(), RateLimit.init(), Registration.init(), VerificationReceipt.init(), User.init(), Order.init()]);
+  await Promise.all([PaymentEvent.init(), Entitlement.init(), RateLimit.init(), Registration.init(), VerificationReceipt.init(), User.init(), Order.init(), AdminAuditLog.init(), StoreMetric.init()]);
+  await Promise.all(guestModels.map(model => model.init()));
+  // Turning off purchase creation cannot make stored guest contacts undecryptable.
+  if (await Order.exists({ purchaseType: 'guest' })) guestCryptoConfig();
+  if (process.env.GUEST_CHECKOUT_ENABLED === 'true') {
+    const schema = await inspectGuestMigration(mongoose.connection.db!);
+    if (schema.migrationState !== 'applied' || !schema.validatorInstalled || schema.invalidOrders || schema.existingValidatorViolations || schema.missingIndexes.length) {
+      throw new Error('Apply and verify the guest order schema migration before enabling guest checkout');
+    }
+  }
   configureCloudinary(); // warns if vars missing but doesn't block
   app.listen(PORT, () => {
     console.log(`[server] Running on http://localhost:${PORT}`);
   });
   startReconciliationJob();
+  startDeliveryWorker();
+  startGuestRetentionJob();
 }
 
 // Importing the app for HTTP tests must not start a second server or DB connection.
