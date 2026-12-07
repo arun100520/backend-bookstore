@@ -22,7 +22,7 @@ async function run() {
   assert.ok(books.length > 0, 'Seeded catalog must contain books');
   assert.equal(data.totalBooks, books.length);
   const byId = new Map(books.map(book => [String(book._id), book]));
-  const featured = [...books].sort((a, b) => b.ratingAvg - a.ratingAvg || +b.createdAt - +a.createdAt || String(a._id).localeCompare(String(b._id))).slice(0, 4);
+  const featured = [...books].sort((a, b) => +b.createdAt - +a.createdAt || String(a._id).localeCompare(String(b._id))).slice(0, 4);
   const releases = [...books].sort((a, b) => +(b.publishedAt ?? b.createdAt) - +(a.publishedAt ?? a.createdAt) || String(a._id).localeCompare(String(b._id))).slice(0, 4);
   assert.deepEqual(data.featured.map((book: any) => book._id), featured.map(book => String(book._id)));
   assert.deepEqual(data.newReleases.map((book: any) => book._id), releases.map(book => String(book._id)));
@@ -39,7 +39,7 @@ async function run() {
   for (const book of [...data.featured, ...data.newReleases, ...data.bestsellers]) {
     assert.ok(byId.has(book._id));
     assert.equal(book.title, byId.get(book._id)!.title);
-    assert.deepEqual(Object.keys(book).sort(), ['_id', 'title', 'slug', 'authors', 'description', 'priceInPaise', 'coverUrl', 'ratingAvg'].sort());
+    assert.deepEqual(Object.keys(book).sort(), ['_id', 'title', 'slug', 'authors', 'description', 'priceInPaise', 'compareAtPriceInPaise', 'coverUrl'].sort());
   }
   for (const genre of data.topGenres) {
     assert.ok(genre.bookCount > 0);

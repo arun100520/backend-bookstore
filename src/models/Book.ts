@@ -5,7 +5,8 @@ export interface IBook extends Document {
   slug: string;
   authors: string[];
   description: string;
-  priceInPaise: number;           // price stored in paise (1 INR = 100 paise)
+  priceInPaise: number;           // selling price stored in paise (1 INR = 100 paise)
+  compareAtPriceInPaise?: number | null; // optional original MRP in paise for discount display
   coverUrl: string;               // Cloudinary public URL for the cover image
   pdfUrl: string;                 // Cloudinary raw URL (access controlled — never serve directly)
   categoryIds: Types.ObjectId[];  // refs to Category
@@ -52,6 +53,11 @@ const bookSchema = new Schema<IBook>(
       required: [true, 'Price is required'],
       min: [0, 'Price cannot be negative'],
     },
+    compareAtPriceInPaise: {
+      type: Number,
+      default: undefined,
+      min: [1, 'Original price must be positive'],
+    },
     coverUrl: {
       type: String,
       default: '',
@@ -81,12 +87,6 @@ const bookSchema = new Schema<IBook>(
     publishedAt: {
       type: Date,
       default: undefined,
-    },
-    ratingAvg: {
-      type: Number,
-      default: 0,
-      min: 0,
-      max: 5,
     },
     isActive: {
       type: Boolean,

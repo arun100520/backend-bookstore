@@ -32,20 +32,30 @@ export const updateCartBody = z.strictObject({ quantity });
 const slug = z.string().trim().max(300).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase words separated by hyphens');
 export const taxonomyBody = z.strictObject({ name, slug });
 export const taxonomyPatch = taxonomyBody.partial().refine(value => Object.keys(value).length > 0, 'Provide at least one field');
-export const bookBody = z.strictObject({
+const bookFields = {
   title: z.string().trim().min(1).max(300), slug,
   authors: z.array(z.string().trim().min(1).max(200)).min(1).max(100),
   description: z.string().trim().min(1).max(50000),
   priceInPaise: z.number().int().nonnegative().safe(),
+  compareAtPriceInPaise: z.number().int().positive().safe().nullable().optional(),
   language: objectId,
   categoryIds: z.array(objectId).max(100).optional(),
   genreIds: z.array(objectId).max(100).optional(),
   isbn: z.string().trim().max(32).optional(),
   publishedAt: z.union([z.iso.date(), z.iso.datetime({ offset: true })]).nullable().optional(),
   isActive: z.boolean().optional(),
-});
-// Files, ratings, timestamps and Mongo update operators cannot be set as metadata.
-export const bookPatch = bookBody.partial().refine(value => Object.keys(value).length > 0, 'Provide at least one field');
+};
+export const bookBody = z.strictObject(bookFields).refine(
+  value => value.compareAtPriceInPaise == null || value.compareAtPriceInPaise > value.priceInPaise,
+  { message: 'Original price must be higher than the selling price', path: ['compareAtPriceInPaise'] },
+);
+// Files, timestamps and Mongo update operators cannot be set as metadata.
+export const bookPatch = z.strictObject(bookFields).partial()
+  .refine(value => Object.keys(value).length > 0, 'Provide at least one field')
+  .refine(
+    value => value.compareAtPriceInPaise == null || value.priceInPaise === undefined || value.compareAtPriceInPaise > value.priceInPaise,
+    { message: 'Original price must be higher than the selling price', path: ['compareAtPriceInPaise'] },
+  );
 
 const file = (mime: (value: string) => boolean, max: number, message: string) => z.custom<Express.Multer.File>(
   value => typeof value === 'object' && value !== null && 'buffer' in value && Buffer.isBuffer(value.buffer)

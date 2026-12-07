@@ -114,3 +114,32 @@ test('admin can create a draft, upload multipart assets, publish and read the pu
   assert.equal(data.priceInPaise, 12345);
   assert.equal(data.pdfUrl, undefined);
 });
+
+test('admin validates and updates compareAtPriceInPaise discount pricing cleanly', async t => {
+  let stored: any = { _id: id, title: 'Discount Book', slug: 'discount-book', authors: ['Writer'], description: 'Desc', priceInPaise: 49900, language: id, isActive: true };
+  t.mock.method(Book, 'findById', () => ({ select: () => ({ lean: async () => stored }) }));
+  t.mock.method(Book, 'findByIdAndUpdate', async (_id: unknown, update: any) => {
+    if (update.$set) Object.assign(stored, update.$set);
+    if (update.$unset?.compareAtPriceInPaise) delete stored.compareAtPriceInPaise;
+    return stored;
+  });
+  const headers = { Authorization: `Bearer ${generateAccessToken({ userId: id, role: 'admin' })}`, 'Content-Type': 'application/json' };
+
+  // Reject original price <= selling price on create and patch
+  const badCreate = await fetch(base, {
+    method: 'POST', headers,
+    body: JSON.stringify({ title: 'Bad', slug: 'bad-discount', authors: ['A'], description: 'D', priceInPaise: 49900, compareAtPriceInPaise: 49900, language: id }),
+  });
+  assert.equal(badCreate.status, 400);
+
+  const badPatch = await fetch(`${base}/${id}`, { method: 'PATCH', headers, body: JSON.stringify({ compareAtPriceInPaise: 40000 }) });
+  assert.equal(badPatch.status, 400);
+
+  const okPatch = await fetch(`${base}/${id}`, { method: 'PATCH', headers, body: JSON.stringify({ compareAtPriceInPaise: 69900 }) });
+  assert.equal(okPatch.status, 200);
+  assert.equal(stored.compareAtPriceInPaise, 69900);
+
+  const clearPatch = await fetch(`${base}/${id}`, { method: 'PATCH', headers, body: JSON.stringify({ compareAtPriceInPaise: null }) });
+  assert.equal(clearPatch.status, 200);
+  assert.equal(stored.compareAtPriceInPaise, undefined);
+});

@@ -42,6 +42,7 @@ export interface Book {
   authors: string[];
   description: string;
   priceInPaise: number;
+  compareAtPriceInPaise?: number | null;
   coverUrl: string;
   pdfUrl: string;
   categoryIds: string[];
@@ -49,7 +50,6 @@ export interface Book {
   language: string;
   isbn?: string;
   publishedAt?: Date;
-  ratingAvg: number;
   isActive: boolean;
 }
 

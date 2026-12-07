@@ -25,7 +25,7 @@ export async function listAdminBooks(req: Request, res: Response, next: NextFunc
       filter.$or = [{ title: { $regex: literal, $options: 'i' } }, { authors: { $regex: literal, $options: 'i' } }];
     }
     const [books, total] = await Promise.all([
-      Book.find(filter).select('_id title slug authors priceInPaise coverUrl isActive').sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      Book.find(filter).select('_id title slug authors priceInPaise compareAtPriceInPaise coverUrl isActive').sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
       Book.countDocuments(filter),
     ]);
     res.json({ data: books, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } });
@@ -44,7 +44,9 @@ export async function getAdminBook(req: Request, res: Response, next: NextFuncti
 
 export async function createBook(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const book = await Book.create(req.body);
+    const payload = { ...req.body };
+    if (payload.compareAtPriceInPaise === null) delete payload.compareAtPriceInPaise;
+    const book = await Book.create(payload);
     res.status(201).json({ book });
   } catch (err) {
     next(err);
@@ -53,7 +55,26 @@ export async function createBook(req: Request, res: Response, next: NextFunction
 
 export async function updateBook(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const book = await Book.findByIdAndUpdate(req.params.id, { $set: req.body }, {
+    const { compareAtPriceInPaise, ...rest } = req.body;
+    const update: { $set?: Record<string, unknown>; $unset?: Record<string, 1> } = {};
+    if (Object.keys(rest).length > 0) update.$set = rest;
+
+    if (compareAtPriceInPaise === null) {
+      update.$unset = { compareAtPriceInPaise: 1 };
+    } else if (compareAtPriceInPaise !== undefined || rest.priceInPaise !== undefined) {
+      const existing = await Book.findById(req.params.id).select('priceInPaise compareAtPriceInPaise').lean();
+      if (!existing) throw new AppError(404, 'Book not found');
+      const nextPrice = rest.priceInPaise ?? existing.priceInPaise;
+      const nextCompareAt = compareAtPriceInPaise ?? existing.compareAtPriceInPaise;
+      if (nextCompareAt != null && nextCompareAt <= nextPrice) {
+        throw new AppError(400, 'Original price must be higher than the selling price');
+      }
+      if (compareAtPriceInPaise !== undefined) {
+        update.$set = { ...(update.$set ?? {}), compareAtPriceInPaise };
+      }
+    }
+
+    const book = await Book.findByIdAndUpdate(req.params.id, update, {
       new: true,
       runValidators: true,
     });

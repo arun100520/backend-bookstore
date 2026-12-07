@@ -7,7 +7,7 @@ import Order from '../models/Order.js';
 // Explicit public fields: never expose PDFs or order/customer information.
 const publicBook = {
   _id: 1, title: 1, slug: 1, authors: 1, description: 1,
-  priceInPaise: 1, coverUrl: 1, ratingAvg: 1,
+  priceInPaise: 1, compareAtPriceInPaise: { $ifNull: ['$compareAtPriceInPaise', null] }, coverUrl: 1,
 };
 
 export async function getHome(_req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -16,7 +16,7 @@ export async function getHome(_req: Request, res: Response, next: NextFunction):
       Book.aggregate([
         { $match: { isActive: true } },
         { $facet: {
-          featured: [{ $sort: { ratingAvg: -1, createdAt: -1, _id: 1 } }, { $limit: 4 }, { $project: publicBook }],
+          featured: [{ $sort: { createdAt: -1, _id: 1 } }, { $limit: 4 }, { $project: publicBook }],
           newReleases: [
             { $addFields: { releaseDate: { $ifNull: ['$publishedAt', '$createdAt'] } } },
             { $sort: { releaseDate: -1, _id: 1 } }, { $limit: 4 }, { $project: publicBook },

@@ -77,12 +77,14 @@ async function seed() {
         langId = langEs._id;
       }
 
+      const sellingPrice = Math.floor(Math.random() * 200000) + 50000; // ₹500 to ₹2500
       books.push({
         title: `Sample Book Title ${i}`,
         slug: `sample-book-title-${i}`,
         authors: [`Author ${i}`, `Co-author ${i}`],
         description: `This is a comprehensive description for Sample Book ${i}. It covers everything you need to know about the topic. Fully detailed and highly engaging.`,
-        priceInPaise: Math.floor(Math.random() * 200000) + 50000, // ₹500 to ₹2500
+        priceInPaise: sellingPrice,
+        ...(i % 2 === 0 ? { compareAtPriceInPaise: Math.round(sellingPrice * 1.35) } : {}),
         coverUrl: SAMPLE_COVERS[i % SAMPLE_COVERS.length],
         pdfUrl: 'https://res.cloudinary.com/demo/raw/upload/sample.pdf', // dummy pdf
         categoryIds: [categoryId],
@@ -90,7 +92,6 @@ async function seed() {
         language: langId,
         isActive: true,
         isbn: `978-0-123456-47-${i}`,
-        ratingAvg: Number((Math.random() * 2 + 3).toFixed(1)), // 3.0 to 5.0
       });
     }
 
